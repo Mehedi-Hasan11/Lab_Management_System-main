@@ -1,0 +1,17 @@
+{
+  "name": "lab_management_system-main",
+  "version": "1.0.0",
+  "description": "একটি সম্পূর্ণ ল্যাব ম্যানেজমেন্ট সিস্টেম যা Node.js, Express, MySQL এবং Vanilla JavaScript দিয়ে তৈরি।",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "mysql2": "^3.15.3"
+  }
+}

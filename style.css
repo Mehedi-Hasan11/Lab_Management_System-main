@@ -1,0 +1,47 @@
+/* style.css */
+
+/* Custom styles, to be combined with Tailwind */
+body {
+    font-family: 'Inter', sans-serif; /* Use a modern, clean font */
+    background-color: #f7f9fc;
+}
+
+.sidebar {
+    width: 280px;
+    background-color: #ffffff;
+    box-shadow: 2px 0 5px rgba(0, 0, 0, 0.05);
+    transition: all 0.3s;
+}
+
+.nav-link.active {
+    background-color: #4f46e5; /* Indigo-600 */
+    color: #ffffff;
+    border-radius: 8px;
+}
+
+.nav-link.active svg {
+    color: #ffffff;
+}
+
+.card-shadow {
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+}
+
+/* Common button styles for link navigation */
+.pc-card a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 1rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 0.5rem;
+    background-color: #fff;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.pc-card a:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}

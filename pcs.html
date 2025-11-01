@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="style.css">
+    <title>Lab Management System - PCs</title>
+    <style>
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        .animate-slide-in {
+            animation: slideIn 0.5s ease-out forwards;
+        }
+        .pc-card {
+            animation: slideIn 0.6s ease-out forwards;
+            transition: all 0.3s ease;
+        }
+        .pc-card:hover {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 0 20px 30px -5px rgba(0, 0, 0, 0.3);
+        }
+        .status-active {
+            background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+            border-left: 6px solid #16a34a;
+        }
+        .status-problem {
+            background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
+            border-left: 6px solid #dc2626;
+        }
+        .status-maintenance {
+            background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+            border-left: 6px solid #d97706;
+        }
+        .loading-spinner {
+            border: 4px solid #f3f4f6;
+            border-top: 4px solid #6366f1;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .skeleton {
+            background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+            background-size: 200% 100%;
+            animation: loading 1.5s infinite;
+        }
+        @keyframes loading {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+    </style>
+    <script>
+        const API_URL = 'http://localhost:3000/api';
+        
+        // Utility Functions
+        function getAuthHeaders() {
+            const token = localStorage.getItem('authToken');
+            return {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            };
+        }
+
+        function checkAuth(response) {
+            if (response.status === 401 || response.status === 403) {
+                localStorage.removeItem('authToken');
+                alert('Session expired! Please login again.');
+                window.location.href = 'index.html';
+                return false;
+            }
+            return true;
+        }
+
+        function navigateTo(page) { 
+            window.location.href = page; 
+        }
+        
+        function logout() {
+            if (confirm('Are you sure you want to logout?')) {
+                localStorage.removeItem('authToken');
+                window.location.href = 'index.html';
+            }
+        }
+        
+        function setActiveLink(currentPage) {
+            document.querySelectorAll('.nav-link').forEach(link => {
+                if (link.getAttribute('data-page') === currentPage) {
+                    link.classList.add('active', 'bg-indigo-100', 'text-indigo-700');
+                } else {
+                    link.classList.remove('active', 'bg-indigo-100', 'text-indigo-700');
+                }
+            });
+        }
+
+        // Navigate to PC Details
+        function navigateToPCDetails(pcId) {
+            const urlParams = new URLSearchParams(window.location.search);
+            const labId = urlParams.get('labId');
+            window.location.href = `pc-details.html?pcId=${pcId}&labId=${labId}`;
+        }
+
+        // Get status class and icon
+        function getStatusInfo(status) {
+            switch(status.toLowerCase()) {
+                case 'active':
+                    return {
+                        class: 'status-active',
+                        icon: `<svg class="w-8 h-8 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`,
+                        badge: 'bg-green-100 text-green-800',
+                        text: 'Active'
+                    };
+                case 'problem':
+                    return {
+                        class: 'status-problem',
+                        icon: `<svg class="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.39 16c-.77 1.333.192 3 1.732 3z"></path></svg>`,
+                        badge: 'bg-red-100 text-red-800',
+                        text: 'Problem'
+                    };
+                case 'maintenance':
+                    return {
+                        class: 'status-maintenance',
+                        icon: `<svg class="w-8 h-8 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.525.337 1.28.09 1.724-.165"></path></svg>`,
+                        badge: 'bg-yellow-100 text-yellow-800',
+                        text: 'Maintenance'
+                    };
+                default:
+                    return {
+                        class: 'status-active',
+                        icon: `<svg class="w-8 h-8 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>`,
+                        badge: 'bg-gray-100 text-gray-800',
+                        text: 'Unknown'
+                    };
+            }
+        }
+
+        // Show loading skeleton
+        function showLoading() {
+            document.getElementById('pcs-container').innerHTML = `
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                    <div class="skeleton h-48 rounded-xl"></div>
+                    <div class="skeleton h-48 rounded-xl"></div>
+                    <div class="skeleton h-48 rounded-xl"></div>
+                    <div class="skeleton h-48 rounded-xl"></div>
+                    <div class="skeleton h-48 rounded-xl"></div>
+                    <div class="skeleton h-48 rounded-xl"></div>
+                    <div class="skeleton h-48 rounded-xl"></div>
+                    <div class="skeleton h-48 rounded-xl"></div>
+                </div>
+            `;
+        }
+
+        // Load PCs Data
+        async function loadPcsData() {
+            setActiveLink('PCs');
+            showLoading();
+            
+            const headers = getAuthHeaders();
+            const urlParams = new URLSearchParams(window.location.search);
+            const labId = urlParams.get('labId');
+
+            if (!labId) {
+                document.getElementById('pcs-container').innerHTML = `
+                    <div class="bg-red-50 border-2 border-red-200 rounded-lg p-6 text-center">
+                        <svg class="w-12 h-12 text-red-500 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <h3 class="text-lg font-bold text-red-800 mb-2">Lab ID not found</h3>
+                        <p class="text-red-600 mb-4">Please navigate from the labs page</p>
+                        <button onclick="navigateTo('dashboard.html')" class="bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-lg font-semibold">
+                            Go to Dashboard
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_URL}/pcs/lab/${labId}`, { headers });
+                if (!checkAuth(response)) return;
+                const data = await response.json();
+
+                const labName = data.lab.lab_name;
+                const floorName = data.lab.floor_name;
+                const floorId = data.lab.floor_id;
+
+                // Update page title and breadcrumb
+                document.title = `Lab Management System - ${labName} PCs`;
+                const bfl = document.getElementById('breadcrumbFloorLink');
+                if (bfl) bfl.href = `labs.html?floorId=${floorId}`;
+                const bfn = document.getElementById('breadcrumbFloorName');
+                if (bfn) bfn.textContent = floorName;
+                const bln = document.getElementById('breadcrumbLabName');
+                if (bln) bln.textContent = labName;
+                const mh = document.getElementById('mainHeading');
+                if (mh) mh.textContent = `${labName} - PCs`;
+
+                const pcsContainer = document.getElementById('pcs-container');
+                pcsContainer.innerHTML = '';
+
+                if (data.pcs.length === 0) {
+                    pcsContainer.innerHTML = `
+                        <div class="col-span-full text-center py-12">
+                            <svg class="w-16 h-16 text-gray-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+                            </svg>
+                            <h3 class="text-xl font-bold text-gray-800 mb-2">No PCs Found</h3>
+                            <p class="text-gray-600">This lab doesn't have any computers configured yet.</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                data.pcs.forEach((pc, index) => {
+                    const statusInfo = getStatusInfo(pc.status);
+                    const problemIndicator = pc.status.toLowerCase() === 'problem' 
+                        ? `<span class="absolute top-2 right-2 flex h-3 w-3"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span><span class="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span></span>`
+                        : '';
+                    
+                    const pcCard = `
+                        <div class="pc-card ${statusInfo.class} p-6 rounded-xl shadow-lg border border-gray-200 cursor-pointer relative overflow-hidden" 
+                             onclick="navigateToPCDetails(${pc.pc_id})"
+                             style="animation-delay: ${index * 0.1}s">
+                            ${problemIndicator}
+                            <div class="text-center">
+                                ${statusInfo.icon}
+                                <h3 class="text-xl font-bold text-gray-800 mt-3 mb-2">${pc.pc_name}</h3>
+                                <span class="inline-block ${statusInfo.badge} text-xs px-3 py-1 rounded-full font-semibold">
+                                    ${statusInfo.text}
+                                </span>
+                            </div>
+                            <div class="mt-4 text-center">
+                                <button class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 rounded-lg transition-colors">
+                                    View Details →
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    pcsContainer.innerHTML += pcCard;
+                });
+
+                // Update stats
+                const totalPcs = data.pcs.length;
+                const activePcs = data.pcs.filter(pc => pc.status.toLowerCase() === 'active').length;
+                const problemPcs = data.pcs.filter(pc => pc.status.toLowerCase() === 'problem').length;
+                const maintenancePcs = data.pcs.filter(pc => pc.status.toLowerCase() === 'maintenance').length;
+
+                document.getElementById('total-pcs').textContent = totalPcs;
+                document.getElementById('active-pcs').textContent = activePcs;
+                document.getElementById('problem-pcs').textContent = problemPcs;
+                document.getElementById('maintenance-pcs').textContent = maintenancePcs;
+
+            } catch (error) {
+                console.error('Error loading PCs:', error);
+                document.getElementById('pcs-container').innerHTML = `
+                    <div class="bg-red-50 border-2 border-red-200 rounded-lg p-6 text-center">
+                        <svg class="w-12 h-12 text-red-500 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <h3 class="text-lg font-bold text-red-800 mb-2">Failed to load PCs</h3>
+                        <p class="text-red-600 mb-4">${error.message}</p>
+                        <button onclick="loadPcsData()" class="bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-lg font-semibold">
+                            Retry
+                        </button>
+                    </div>
+                `;
+            }
+        }
+
+        // Check authentication on page load
+        window.onload = function() {
+            const token = localStorage.getItem('authToken');
+            if (!token) {
+                window.location.href = 'index.html';
+                return;
+            }
+            loadPcsData();
+        };
+    </script>
+</head>
+<body class="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
+
+<div class="flex h-screen">
+    <!-- Sidebar -->
+    <div class="sidebar flex-shrink-0 bg-white shadow-xl p-6 flex flex-col justify-between w-64">
+        <div>
+            <!-- Logo -->
+            <div class="mb-8 text-center">
+                <div class="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl shadow-lg mb-3">
+                    <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+                    </svg>
+                </div>
+                <h2 class="text-xl font-bold text-gray-800">Lab System</h2>
+            </div>
+
+            <!-- Navigation -->
+            <nav class="space-y-2">
+                <a onclick="navigateTo('dashboard.html')" data-page="Dashboard" class="nav-link flex items-center p-3 rounded-lg text-gray-700 hover:bg-indigo-50 cursor-pointer transition-all">
+                    <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path>
+                    </svg>
+                    Dashboard
+                </a>
+                <a onclick="navigateTo('problems.html')" data-page="Problems" class="nav-link flex items-center p-3 rounded-lg text-gray-700 hover:bg-indigo-50 cursor-pointer transition-all">
+                    <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.39 16c-.77 1.333.192 3 1.732 3z"></path>
+                    </svg>
+                    Problems
+                </a>
+                <a onclick="navigateTo('register_computer.html')" data-page="RegisterComputer" class="nav-link flex items-center p-3 rounded-lg text-gray-700 hover:bg-indigo-50 cursor-pointer transition-all">
+                    <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                    </svg>
+                    Register Computer
+                </a>
+                <a onclick="navigateTo('register_location.html')" data-page="RegisterLocation" class="nav-link flex items-center p-3 rounded-lg text-gray-700 hover:bg-indigo-50 cursor-pointer transition-all">
+                    <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h10M7 11h10M7 15h7" />
+                    </svg>
+                    Register Location
+                </a>
+                <a onclick="navigateTo('user_reg.html')" data-page="UserReg" class="nav-link flex items-center p-3 rounded-lg text-gray-700 hover:bg-indigo-50 cursor-pointer transition-all">
+                    <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 12A4 4 0 118 12a4 4 0 018 0zm2 6a6 6 0 00-12 0h12z" />
+                    </svg>
+                    User Registration
+                </a>
+            </nav>
+        </div>
+
+        <!-- Logout Button -->
+        <div>
+            <button onclick="logout()" class="flex items-center w-full p-3 rounded-lg text-red-600 hover:bg-red-50 transition-all">
+                <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
+                </svg>
+                Logout
+            </button>
+        </div>
+    </div>
+    
+    <!-- Main Content -->
+    <div class="flex-1 overflow-auto">
+        <!-- Header -->
+        <header class="bg-white shadow-sm p-6 sticky top-0 z-10 border-b border-gray-200">
+            <div class="flex justify-between items-center">
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-800">PC Management</h1>
+                    <p class="text-sm text-gray-600 mt-1">Monitor and manage lab computers 💻</p>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="relative">
+                        <input type="text" placeholder="Search PCs..." class="border border-gray-300 rounded-lg py-2 pl-10 pr-4 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all">
+                        <svg class="w-5 h-5 text-gray-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                        </svg>
+                    </div>
+                    <div class="flex items-center space-x-2 bg-indigo-50 px-4 py-2 rounded-lg">
+                        <div class="w-8 h-8 bg-indigo-600 rounded-full flex items-center justify-center">
+                            <span class="text-white font-bold text-sm">A</span>
+                        </div>
+                        <span class="font-semibold text-gray-700">Admin</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="p-8 animate-slide-in">
+            <!-- Breadcrumb -->
+            <nav class="text-sm font-medium text-gray-500 mb-6">
+                <a href="dashboard.html" class="hover:text-indigo-600">Dashboard</a> &gt; 
+                <a id="breadcrumbFloorLink" href="#" class="hover:text-indigo-600">Floor</a> &gt; 
+                <span id="breadcrumbLabName" class="text-gray-700">Lab</span> &gt;
+                <span class="text-gray-700">PCs</span>
+            </nav>
+
+            <!-- Stats Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                <div class="bg-gradient-to-br from-blue-500 to-blue-600 p-6 rounded-xl text-white shadow-lg">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium opacity-90">Total PCs</p>
+                            <h3 class="text-3xl font-bold mt-2" id="total-pcs">0</h3>
+                        </div>
+                        <svg class="w-10 h-10 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+                        </svg>
+                    </div>
+                </div>
+
+                <div class="bg-gradient-to-br from-green-500 to-green-600 p-6 rounded-xl text-white shadow-lg">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium opacity-90">Active</p>
+                            <h3 class="text-3xl font-bold mt-2" id="active-pcs">0</h3>
+                        </div>
+                        <svg class="w-10 h-10 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                    </div>
+                </div>
+
+                <div class="bg-gradient-to-br from-red-500 to-red-600 p-6 rounded-xl text-white shadow-lg">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium opacity-90">Problems</p>
+                            <h3 class="text-3xl font-bold mt-2" id="problem-pcs">0</h3>
+                        </div>
+                        <svg class="w-10 h-10 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.39 16c-.77 1.333.192 3 1.732 3z"></path>
+                        </svg>
+                    </div>
+                </div>
+
+                <div class="bg-gradient-to-br from-yellow-500 to-yellow-600 p-6 rounded-xl text-white shadow-lg">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-medium opacity-90">Maintenance</p>
+                            <h3 class="text-3xl font-bold mt-2" id="maintenance-pcs">0</h3>
+                        </div>
+                        <svg class="w-10 h-10 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.525.337 1.28.09 1.724-.165"></path>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lab Info -->
+            <div class="mb-6">
+                <h2 class="text-2xl font-bold text-gray-800 mb-2" id="mainHeading">Lab PCs</h2>
+                <p class="text-gray-600">Click on any PC to view detailed information and manage issues</p>
+            </div>
+
+            <!-- PCs Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6" id="pcs-container">
+                <!-- PCs will be loaded here -->
+            </div>
+        </main>
+    </div>
+</div>
+
+</body>
+</html>

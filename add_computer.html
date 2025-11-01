@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add Computer - Lab Management System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="style.css">
+    <style>body { background: linear-gradient(135deg, #e0e7ff 0%, #f0fdf4 100%); }</style>
+    <script>
+    const API_URL = 'http://localhost:3000/api';
+    let floorsData = [];
+    let labsData = [];
+    async function fetchFloors() {
+        const token = localStorage.getItem('authToken');
+        const res = await fetch(API_URL + '/floors', { headers: { Authorization: `Bearer ${token}` }});
+        return res.ok ? await res.json() : [];
+    }
+    async function fetchLabs() {
+        const token = localStorage.getItem('authToken');
+        const res = await fetch(API_URL + '/labs', { headers: { Authorization: `Bearer ${token}` }});
+        return res.ok ? await res.json() : [];
+    }
+    async function populateFloorsAndLabs() {
+        floorsData = await fetchFloors();
+        labsData = await fetchLabs();
+        // Populate floor dropdown
+        const floorSel = document.getElementById('floor');
+        floorSel.innerHTML = '<option value="">Select Floor</option>' + floorsData.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+        floorSel.onchange = populateLabsByFloor;
+        populateLabsByFloor(); // initial fill
+    }
+    function populateLabsByFloor() {
+        const floorSel = document.getElementById('floor');
+        const labSel = document.getElementById('lab');
+        const floorId = floorSel.value;
+        const labs = labsData.filter(l => !floorId || l.floor_name === (floorsData.find(f => f.id == floorId) || {}).name);
+        labSel.innerHTML = '<option value="">Select Lab</option>' + labs.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
+    }
+    async function submitForm(e) {
+        e.preventDefault();
+        const data = {
+            pc_name: document.getElementById('pc_name').value,
+            lab_id: document.getElementById('lab').value,
+            processor: document.getElementById('processor').value,
+            memory: document.getElementById('memory').value,
+            storage: document.getElementById('storage').value,
+            os: document.getElementById('os').value,
+            status: document.getElementById('status').value
+        };
+        if (!data.lab_id) return showMsg('Please select a lab.', true);
+        const token = localStorage.getItem('authToken');
+        const res = await fetch(`${API_URL}/pcs`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+            body: JSON.stringify(data)
+        });
+        let errText = 'Failed to register PC';
+        if (res.ok) {
+            showMsg('PC registered successfully!');
+            document.getElementById('registerForm').reset();
+            if (window.opener && window.opener.reloadPCGrid) window.opener.reloadPCGrid();
+            if (window.parent && window.parent !== window && window.parent.reloadPCGrid) window.parent.reloadPCGrid();
+        } else {
+            try { const err = await res.json(); errText = err.message || errText; } catch {}
+            showMsg('Error: ' + errText, true);
+        }
+    }
+    function showMsg(msg, isErr) {
+        const el = document.getElementById('msg');
+        el.textContent = msg;
+        el.className = isErr ? 'text-red-600 font-semibold mb-4' : 'text-green-600 font-semibold mb-4';
+    }
+    window.onload = async function() {
+        const token = localStorage.getItem('authToken');
+        if (!token) { window.location.href = 'index.html'; return; }
+        await populateFloorsAndLabs();
+    }
+    </script>
+</head>
+<body class="min-h-screen p-6">
+<div class="max-w-4xl mx-auto bg-white p-8 rounded-xl shadow-xl">
+    <div class="flex items-center justify-between mb-6">
+        <h2 class="text-2xl font-bold text-indigo-700">Add Computer</h2>
+        <a href="register_computer.html" class="text-indigo-600 hover:underline">&larr; Back to Registered Computers</a>
+    </div>
+
+    <p id="msg"></p>
+    <form id="registerForm" class="space-y-4" onsubmit="submitForm(event)">
+        <div>
+            <label class="block mb-1 font-medium">PC Name</label>
+            <input id="pc_name" class="w-full px-3 py-2 border rounded-lg" required>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+                <label class="block mb-1 font-medium">Floor</label>
+                <select id="floor" class="w-full px-3 py-2 border rounded-lg" required></select>
+            </div>
+            <div>
+                <label class="block mb-1 font-medium">Lab</label>
+                <select id="lab" class="w-full px-3 py-2 border rounded-lg" required></select>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+                <label class="block mb-1 font-medium">Processor</label>
+                <input id="processor" class="w-full px-3 py-2 border rounded-lg" required>
+            </div>
+            <div>
+                <label class="block mb-1 font-medium">Memory (RAM)</label>
+                <input id="memory" class="w-full px-3 py-2 border rounded-lg" placeholder="e.g. 8 GB" required>
+            </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+                <label class="block mb-1 font-medium">Storage</label>
+                <input id="storage" class="w-full px-3 py-2 border rounded-lg" placeholder="e.g. 256 GB SSD" required>
+            </div>
+            <div>
+                <label class="block mb-1 font-medium">Operating System</label>
+                <input id="os" class="w-full px-3 py-2 border rounded-lg" required>
+            </div>
+        </div>
+        <div>
+            <label class="block mb-1 font-medium">Status</label>
+            <select id="status" class="w-full px-3 py-2 border rounded-lg">
+                <option value="Active">Working</option>
+                <option value="Problem">Problem</option>
+            </select>
+        </div>
+        <button type="submit" class="w-full md:w-auto mt-2 px-6 bg-indigo-600 text-white font-semibold py-2 rounded-lg hover:bg-indigo-700 transition">Save Computer</button>
+    </form>
+</div>
+</body>
+</html>
